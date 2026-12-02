@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Script → iMessage</title>
+<style>
+  :root{
+    color-scheme:light dark;
+    --blue:#0a84ff; --sub:#8e8e93; --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --bg:light-dark(#fff,#000); --them:light-dark(#e9e9eb,#262628); --themInk:light-dark(#000,#fff);
+    --glass:light-dark(rgba(242,242,247,.78),rgba(44,44,46,.72)); --glassEdge:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.10));
+    --ink:light-dark(#000,#fff); --av:light-dark(linear-gradient(180deg,#a5abb8,#858994),linear-gradient(180deg,#5d5a7d,#35334d));
+    --page:light-dark(#f2f2f7,#1c1c1e); --card:light-dark(#fff,#2c2c2e); --line:light-dark(#d1d1d6,#3a3a3c);
+  }
+  :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+  *{box-sizing:border-box;min-width:0}
+  html,body{height:100%}
+  body{margin:0;font-family:var(--font);background:var(--page);color:var(--ink);display:flex;gap:28px;justify-content:center;align-items:flex-start;padding:28px;flex-wrap:wrap;-webkit-text-size-adjust:100%}
+  .panel{width:340px;background:var(--card);border-radius:16px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .panel h1{font-size:20px;margin:0 0 4px}
+  .panel .ver{color:var(--sub);font-size:12px;margin-bottom:16px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--sub);font-size:14px;transition:.15s}
+  .drop.over{border-color:var(--blue);background:rgba(10,132,255,.08)}
+  label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px}
+  select,input[type=text],textarea{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+  textarea{height:110px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .row{display:flex;align-items:center;gap:8px;font-size:14px;margin-top:10px}
+  button{font:inherit;font-size:15px;font-weight:600;border:0;border-radius:10px;padding:10px 14px;background:var(--blue);color:#fff;cursor:pointer;margin-top:12px}
+  button.sec{background:var(--line);color:var(--ink)}
+  .status{font-size:12px;color:var(--sub);margin-top:10px;min-height:16px}
+  .done{display:none}
+
+  /* Phone frame (desktop preview) */
+  .phone{width:393px;height:852px;background:#000;border-radius:56px;padding:12px;box-shadow:0 20px 60px rgba(0,0,0,.25);flex-shrink:0}
+  .screen{width:100%;height:100%;background:var(--bg);border-radius:46px;overflow:hidden;position:relative;color:var(--ink)}
+  .statusbar{position:absolute;top:0;left:0;right:0;z-index:6;height:50px;display:flex;justify-content:space-between;align-items:center;padding:14px 34px 0;font-weight:600;font-size:16px}
+  .statusbar svg{fill:var(--ink)}
+  .statusbar .icons{display:flex;gap:6px;align-items:center}
+  .island{position:absolute;z-index:7;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;background:#000;border-radius:20px}
+
+  /* iOS 26 floating header */
+  .header{position:absolute;z-index:5;left:0;right:0;top:0;padding:54px 14px 26px;display:grid;grid-template-columns:52px 1fr 52px;align-items:start;
+          background:linear-gradient(var(--bg) 45%,color-mix(in srgb,var(--bg) 70%,transparent) 75%,transparent);pointer-events:none}
+  .header>*{pointer-events:auto}
+  .gbtn{width:48px;height:48px;border-radius:50%;background:var(--glass);border:.5px solid var(--glassEdge);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);
+        display:flex;align-items:center;justify-content:center;margin-top:12px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+  .gbtn svg{stroke:var(--ink);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .hcenter{display:flex;flex-direction:column;align-items:center}
+  .cluster{width:64px;height:64px;border-radius:50%;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);position:relative}
+  .cluster .av{position:absolute}
+  .cluster .av:nth-child(1){width:34px;height:34px;font-size:13px;left:6px;top:5px}
+  .cluster .av:nth-child(2){width:24px;height:24px;font-size:9px;right:5px;top:17px}
+  .cluster .av:nth-child(3){width:22px;height:22px;font-size:8px;left:22px;bottom:4px}
+  .cluster .av:only-child{width:52px;height:52px;font-size:20px;left:6px;top:6px}
+  .gname{margin-top:-10px;padding:5px 12px 6px;border-radius:20px;background:var(--glass);border:.5px solid var(--glassEdge);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+         font-size:17px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+  .gname::after{content:"›";color:var(--sub);font-weight:400}
+  .av{border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;flex-shrink:0;background:var(--av);letter-spacing:.2px}
+
+  .chat{position:absolute;inset:0;overflow-y:auto;padding:150px 14px 96px;scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
+  .chat::-webkit-scrollbar{width:0}
+  .ts{text-align:center;color:var(--sub);font-size:12px;margin:14px 0 8px}
+  .ts b{font-weight:600}
+  .note{text-align:center;color:var(--sub);font-size:12px;margin:10px 28px;line-height:1.35}
+  .msg{display:flex;align-items:flex-end;gap:8px;margin-top:3px}
+  .msg.me{justify-content:flex-end}
+  .msg .av{position:relative;z-index:2;width:32px;height:32px;font-size:13px;visibility:hidden}
+  .msg.last .av{visibility:visible}
+  .msg.me .av{display:none}
+  .col{display:flex;flex-direction:column;max-width:75%}
+  .msg.me .col{align-items:flex-end}
+  .sender{font-size:13px;color:var(--sub);margin:10px 0 3px 14px}
+  .bubble{padding:8px 14px;border-radius:20px;font-size:17px;line-height:1.28;word-wrap:break-word;position:relative;white-space:pre-wrap}
+  .them .bubble{background:var(--them);color:var(--themInk)}
+  .me .bubble{background:var(--blue);color:#fff}
+  .msg.last .bubble::before,.msg.last .bubble::after{content:"";position:absolute;bottom:0;height:20px}
+  .them.last .bubble::before{left:-7px;width:20px;background:var(--them);border-bottom-right-radius:16px}
+  .them.last .bubble::after{left:-26px;width:26px;background:var(--bg);border-bottom-right-radius:10px}
+  .me.last .bubble::before{right:-7px;width:20px;background:var(--blue);border-bottom-left-radius:16px}
+  .me.last .bubble::after{right:-26px;width:26px;background:var(--bg);border-bottom-left-radius:10px}
+  .msg.last{margin-bottom:12px}
+  .delivered{text-align:right;font-size:12px;color:var(--sub);font-weight:500;margin:-6px 4px 6px}
+  .typing{display:inline-flex;gap:4px;padding:13px 15px!important}
+  .typing i{width:8px;height:8px;border-radius:50%;background:var(--sub);animation:blink 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
+  .pop{animation:pop .25s ease-out}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  @media (prefers-reduced-motion:reduce){.pop,.typing i{animation:none}}
+
+  .composer{position:absolute;z-index:5;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:10px 14px 30px;
+            background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 85%,transparent) 40%)}
+  .plus{width:44px;height:44px;margin:0}
+  .plus svg{stroke-width:2}
+  .field{flex:1;height:44px;border-radius:22px;border:.5px solid var(--glassEdge);background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+         display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 18px;color:var(--sub);font-size:17px}
+  .field svg{stroke:var(--sub);stroke-width:2;stroke-linecap:round}
+  .sys{text-align:center;color:var(--sub);font-size:12px;margin:12px 20px}
+  .readr{font-size:12px;color:var(--sub);margin:2px 0 10px}
+  .msg.last + .readr{margin-top:-8px}
+  .readr b{font-weight:600}
+  .readr.l{padding-left:54px}.readr.r{text-align:right;padding-right:4px}
+  .col.hasTap{padding-top:16px}
+  .col.hasTap:has(.sender){padding-top:0}
+  .col:has(.sender) .taps{top:14px}
+  .col{position:relative}
+  .taps{position:absolute;top:-4px;right:-14px;display:flex;flex-direction:row-reverse;z-index:3}
+  .me .taps{right:auto;left:-14px;flex-direction:row}
+  .tap{width:32px;height:32px;border-radius:50%;background:var(--them);border:2.5px solid var(--bg);display:flex;align-items:center;justify-content:center;font-size:15px;margin-left:-10px;color:var(--ink)}
+  .tap.mine{background:var(--blue);color:#fff}
+  .tap .hh{font-size:7.5px;font-weight:800;line-height:.95;text-align:center;letter-spacing:.2px}
+  .tap .ex{font-size:15px;font-weight:800;color:var(--blue)}.tap.mine .ex{color:#fff}
+  .tap .ht{color:#ff2d55;font-size:17px}.tap.mine .ht{color:#fff}
+  .bubble.voice{min-width:230px;white-space:normal}
+  .vrow{display:flex;align-items:center;gap:10px}
+  .vplay{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,currentColor 18%,transparent)}
+  .vplay svg{fill:currentColor;margin-left:2px}
+  .wave{display:flex;align-items:center;gap:2px;flex:1;height:26px}
+  .wave i{width:3px;border-radius:2px;background:currentColor;opacity:.75}
+  .vdur{font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+  .vtx{font-size:14px;line-height:1.3;opacity:.72;margin-top:6px;max-height:9.1em;overflow:hidden;-webkit-mask:linear-gradient(#000 70%,transparent)}
+  .bubble.card{white-space:normal;padding:0;overflow:hidden;border-radius:18px;width:248px}
+  .msg.last .bubble.card::before,.msg.last .bubble.card::after{display:none}
+  .map{height:130px;position:relative;background:light-dark(#efeae2,#22262b)}
+  .map svg{position:absolute;inset:0;width:100%;height:100%}
+  .roads path{stroke:light-dark(#fff,#3a3f46);stroke-width:5;fill:none}
+  .park{fill:light-dark(#cfe8c4,#23392a)}.water{fill:light-dark(#aad3f2,#1d3348)}
+  .pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  .pin .av{width:34px;height:34px;font-size:13px;border:3px solid #fff;position:relative;box-shadow:0 2px 6px rgba(0,0,0,.3);visibility:visible}
+  .pulse{position:absolute;inset:-14px;border-radius:50%;background:rgba(10,132,255,.25);animation:pulse 2s ease-out infinite}
+  @keyframes pulse{from{transform:scale(.5);opacity:1}to{transform:scale(1.4);opacity:0}}
+  .cfoot{padding:8px 12px 10px;display:flex;flex-direction:column;font-size:13px;color:var(--sub)}
+  .cfoot b{color:var(--ink);font-size:15px;font-weight:600}
+  .me .cfoot b{color:#fff}.me .cfoot{color:rgba(255,255,255,.75)}
+  .ftc{display:flex;align-items:center;gap:12px;padding:10px 14px!important;width:auto!important}
+  .fti{width:38px;height:38px;border-radius:50%;background:#30d158;display:flex;align-items:center;justify-content:center}
+  .fti svg{fill:#fff}
+  .ftc b{display:block;font-size:16px}.ftc span span{font-size:13px;color:var(--sub)}
+  .me .ftc span span{color:rgba(255,255,255,.8)}
+  @media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+  .field input{flex:1;border:0;background:none;outline:none;font:inherit;font-size:17px;color:var(--ink);padding:0;height:100%}
+  .field input::placeholder{color:var(--sub)}
+  .send{display:none;width:32px;height:32px;border-radius:50%;padding:0;margin:0 -8px 0 6px;background:var(--blue);align-items:center;justify-content:center}
+  .send svg{stroke:#fff;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .field.has .send{display:flex}.field.has .mic{display:none}
+  .msg.fail .col{position:relative}
+  .failicon{position:relative;z-index:3;margin-left:10px!important;width:24px;height:24px;border-radius:50%;background:#ff3b30;color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;align-self:center;margin-left:4px;flex-shrink:0}
+  .notdel{text-align:right;font-size:12px;color:#ff3b30;margin:-8px 34px 10px 0;font-weight:500}
+  .bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
+  .msg.lifted{position:relative;z-index:15}
+  .msg.lifted .bubble{transform:scale(1.03);transition:transform .15s}
+  .picker{position:absolute;z-index:15;display:none;gap:2px;padding:6px 8px;border-radius:26px;background:var(--glass);border:.5px solid var(--glassEdge);
+          backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .picker.on{display:flex;animation:pop .18s ease-out}
+  .picker span{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;color:var(--ink)}
+  .picker span:active{background:var(--blue);color:#fff}
+  .picker .hh{font-size:9px;font-weight:800;line-height:.95;text-align:center}.picker .ex{font-weight:800;font-size:18px;color:var(--blue)}.picker .ht{color:#ff2d55}
+  .dim{position:absolute;inset:0;z-index:14;background:rgba(0,0,0,.35);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+  .vplay{cursor:pointer}
+  .wave i.on{opacity:1;background:currentColor}
+  .wave i{opacity:.35}
+  .bubble.voice.playing .vplay svg path{d:path("M2 1h3v12H2zM7 1h3v12H7z")}
+  .paycard,.bubble.card .map{cursor:pointer}
+  .flip{perspective:800px}
+  .paycard.flipping{animation:flip .35s ease-in-out}
+  @keyframes flip{50%{transform:scaleX(0)}}
+  .pc-back{position:absolute;inset:0;z-index:2;opacity:0;transition:opacity 0s .17s;padding:14px 16px;font-size:13px;line-height:1.5;color:#ddd;display:flex;flex-direction:column;justify-content:center;background:#1c1c1e}
+  .pc-back b{color:#fff;font-size:15px}
+  .paycard.flipped .pc-back{opacity:1}.paycard.flipped .pc-logo,.paycard.flipped .pc-amt{opacity:0;transition:opacity 0s .17s}
+  .map svg{transition:transform .4s ease}
+  .map.zoom svg{transform:scale(2.2)}
+  .details{position:absolute;z-index:16;inset:0;background:var(--bg);transform:translateY(100%);transition:transform .3s ease;display:flex;flex-direction:column}
+  .details.on{transform:none}
+  .dhead{display:flex;justify-content:space-between;align-items:center;padding:60px 18px 12px;font-size:17px}
+  .dclose{color:var(--blue);font-weight:600;cursor:pointer}
+  #dbody{overflow:auto;padding:0 16px 40px}
+  .dsec{font-size:13px;color:var(--sub);margin:22px 4px 6px;text-transform:none}
+  .dlist{background:var(--them);border-radius:14px;overflow:hidden}
+  .ditem{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:.5px solid var(--line);cursor:pointer;font-size:16px}
+  .ditem:last-child{border-bottom:0}
+  .ditem .av{width:36px;height:36px;font-size:14px}
+  .ditem small{color:var(--sub);margin-left:auto;font-size:13px}
+  .hcenter{cursor:pointer}
+  @media (max-width:600px){.dhead{padding-top:calc(env(safe-area-inset-top) + 14px)}}
+  /* Apple Cash card */
+  .bubble.pay{padding:0;background:none!important;border-radius:22px}
+  .msg.last .bubble.pay::before,.msg.last .bubble.pay::after{display:none}
+  .paycard{width:248px;height:158px;border-radius:20px;position:relative;overflow:hidden;color:#fff;
+           background:radial-gradient(120% 90% at 20% 0%,#3a3a3c 0%,#1c1c1e 45%,#0b0b0c 100%);
+           box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+  .paycard::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.16) 50%,transparent 60%);
+           transform:translateX(-60%);animation:sheen 3.2s ease-in-out infinite}
+  @keyframes sheen{0%{transform:translateX(-60%)}55%,100%{transform:translateX(60%)}}
+  @media (prefers-reduced-motion:reduce){.paycard::after{animation:none;display:none}}
+  .pc-logo{position:absolute;top:14px;left:16px;font-size:17px;font-weight:600;letter-spacing:-.2px}
+  .pc-amt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;padding-top:8px}
+  .pc-amt.long{font-size:34px}
+  .pc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 4px 0 6px;font-size:13px;color:var(--sub)}
+  .pc-foot b{color:var(--ink);font-weight:600;font-size:15px;display:block}
+  .pc-pay{background:var(--blue);color:#fff;border-radius:16px;padding:6px 16px;font-weight:600;font-size:15px}
+  .pc-no{color:#ff453a}
+  .empty{color:var(--sub);text-align:center;margin-top:200px;font-size:15px;padding:0 30px}
+
+  /* Real iPhone: chat fills the screen, controls live in a sheet behind the back button */
+  @media (max-width:600px){
+    body{padding:0;display:block;background:var(--bg)}
+    .phone{width:100vw;height:100dvh;padding:0;border-radius:0;box-shadow:none;position:fixed;inset:0}
+    .screen{border-radius:0}
+    .statusbar,.island{display:none}
+    .header{padding-top:calc(env(safe-area-inset-top) + 4px)}
+    .chat{padding-top:calc(env(safe-area-inset-top) + 110px);padding-bottom:calc(env(safe-area-inset-bottom) + 80px)}
+    .composer{padding-bottom:calc(env(safe-area-inset-bottom) + 8px)}
+    .panel{position:fixed;z-index:20;left:0;right:0;bottom:0;width:auto;max-height:88dvh;overflow:auto;border-radius:18px 18px 0 0;
+           padding-bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translateY(105%);transition:transform .3s ease;box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+    body.sheet .panel{transform:none}
+    .done{display:inline-block;float:right;margin-top:0}
+  }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <button class="done" id="done">Done</button><h1>Script → iMessage</h1>
+  <div class="ver">v1.9</div>
+
+  <div class="drop" id="drop">Drop a play script PDF here<br><small>or click to choose</small></div>
+  <input type="file" id="file" accept="application/pdf,.pdf,.txt" hidden>
+
+  <label>Or paste script text</label>
+  <textarea id="paste" placeholder="HAMLET: To be, or not to be...&#10;HORATIO: My lord?&#10;(He exits.)"></textarea>
+  <button class="sec" id="usePaste">Use pasted text</button>
+
+  <label>Group chat name</label>
+  <input type="text" id="gname" placeholder="Auto from title">
+
+  <label>You are (blue bubbles)</label>
+  <select id="me"><option value="">— nobody —</option></select>
+
+  <div class="row"><input type="checkbox" id="dirs" checked><span>Show stage directions as notes</span></div>
+  <div class="row"><input type="checkbox" id="cash" checked><span>Money talk sends Apple Cash</span></div>
+  <label>Extras</label>
+  <div class="row"><input type="checkbox" id="xTap" checked><span>Tapbacks for laughs, agreeing, disbelief</span></div>
+  <div class="row"><input type="checkbox" id="xJoin" checked><span>Entrances &amp; exits join/leave the chat</span></div>
+  <div class="row"><input type="checkbox" id="xRead" checked><span>Read receipts when someone's ignored</span></div>
+  <div class="row"><input type="checkbox" id="xVoice" checked><span>Songs &amp; monologues become voice notes</span></div>
+  <div class="row"><input type="checkbox" id="xLoc" checked><span>"I'm going to…" shares a location</span></div>
+  <div class="row"><input type="checkbox" id="xFt" checked><span>Unanswered calls become missed FaceTime</span></div>
+  <div class="row"><input type="checkbox" id="split"><span>Split each sentence into its own text</span></div>
+
+  <button id="play">▶ Play it out live</button>
+  <button class="sec" id="all">Show all</button>
+  <div class="status" id="status"></div>
+</div>
+
+<div class="phone">
+  <div class="screen">
+    <div class="island"></div>
+    <div class="statusbar"><span id="clock">9:41</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.5c2.3 0 4.4.9 6 2.4l1.2-1.3C13.3 1.8 10.8.7 8 .7S2.7 1.8.8 3.6L2 4.9c1.6-1.5 3.7-2.4 6-2.4zm0 3.6c1.3 0 2.5.5 3.4 1.3l1.2-1.3C11.4 5 9.8 4.3 8 4.3S4.6 5 3.4 6.1l1.2 1.3C5.5 6.6 6.7 6.1 8 6.1zm0 3.5L10.2 7.4C9.6 6.9 8.8 6.6 8 6.6s-1.6.3-2.2.8z"/></svg>
+        <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#000" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2"/><rect x="25" y="4.5" width="1.5" height="4" rx=".7" opacity=".4"/></svg>
+      </span></div>
+    <div class="header">
+      <div class="gbtn" id="back" title="Script settings"><svg width="14" height="22" viewBox="0 0 14 22"><path d="M11 2 2 11l9 9"/></svg></div>
+      <div class="hcenter" id="hcenter"><div class="cluster" id="avstack"></div><div class="gname" id="title">Group</div></div>
+      <div class="gbtn"><svg width="28" height="20" viewBox="0 0 28 20"><rect x="2" y="3" width="16" height="14" rx="3.5"/><path d="M18 8.5l7-4v11l-7-4z"/></svg></div>
+    </div>
+    <div class="chat" id="chat"><div class="empty">Load a play script to start the group chat.</div></div>
+    <div class="composer"><div class="gbtn plus"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 2v16M2 10h16"/></svg></div>
+      <form class="field" id="form"><input id="msg" placeholder="iMessage" autocomplete="off" enterkeyhint="send"><svg class="mic" width="20" height="18" viewBox="0 0 20 18"><path d="M2 7v4M6 4v10M10 1v16M14 4v10M18 7v4"/></svg><button type="submit" class="send" id="send" aria-label="Send"><svg width="14" height="16" viewBox="0 0 14 16"><path d="M7 15V2M1.5 7.5 7 2l5.5 5.5"/></svg></button></form></div>
+    <div class="picker" id="picker"></div>
+    <div class="details" id="details"><div class="dhead"><b>Details</b><span class="dclose" id="dclose">Done</span></div><div id="dbody"></div></div></div>
+  </div>
+</div>
+
+<script type="module">
+import * as pdfjs from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs";
+pdfjs.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs";
+
+const $ = id => document.getElementById(id);
+let entries = [], chars = [], titleGuess = "", timer = null;
+
+const COLORS = [["#ff9f8f","#e5534b"],["#ffc56b","#f0962a"],["#8fd88f","#3fae49"],["#7fc7ff","#2f8fe6"],["#c49cff","#8a5cf0"],["#ff9ecb","#e0559a"],["#7ee0d6","#22a99c"],["#b5b9c4","#858994"]];
+const colorFor = name => { let h=0; for (const c of name) h=(h*31+c.charCodeAt(0))>>>0; const [a,b]=COLORS[h%COLORS.length]; return `linear-gradient(180deg,${a},${b})`; };
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+const pretty = n => n.toLowerCase().replace(/(^|[\s\-'.])(\w)/g,(m,a,b)=>a+b.toUpperCase());
+
+// ---------- PDF → lines ----------
+async function pdfToLines(buf){
+  const doc = await pdfjs.getDocument({data:buf}).promise;
+  const out = [];
+  for (let p=1; p<=doc.numPages; p++){
+    $("status").textContent = `Reading page ${p} / ${doc.numPages}…`;
+    const tc = await (await doc.getPage(p)).getTextContent();
+    const rows = [];
+    for (const it of tc.items){
+      if (!it.str) continue;
+      const y = it.transform[5], x = it.transform[4];
+      let r = rows.find(r => Math.abs(r.y - y) < 3);
+      if (!r) rows.push(r = {y, parts:[]});
+      r.parts.push({x, s:it.str, w:it.width});
+    }
+    rows.sort((a,b)=>b.y-a.y);
+    for (const r of rows){
+      r.parts.sort((a,b)=>a.x-b.x);
+      let s="", end=null;
+      for (const q of r.parts){ if (end!==null && q.x-end>1.5 && !s.endsWith(" ") && !q.s.startsWith(" ")) s+=" "; s+=q.s; end=q.x+q.w; }
+      out.push({text:s.replace(/\s+/g," ").trim(), x:r.parts[0].x, page:p});
+    }
+    out.push({text:"", x:0});
+  }
+  return out;
+}
+
+// ---------- lines → entries ----------
+const NOT_NAMES = /^(ACT|SCENE|END|CURTAIN|THE|BLACKOUT|INTERMISSION|PAGE|CHARACTERS|CAST|PROLOGUE|EPILOGUE|TIME|PLACE|SETTING|NOTE|I|II|III|IV|V)$/;
+const NAME_RE = /^([A-Z][A-Z'.\-]+(?: [A-Z][A-Z'.\-]+){0,2})(?=[\s:.]|$)/;
+const isJunk = t => /^\d+\.?$/.test(t) || /^page \d+/i.test(t);
+
+function parse(lines){
+  // margin detection per page (continuation lines are indented)
+  const minX = {};
+  for (const l of lines) if (l.text && l.x!=null){ const p=l.page||0; minX[p]=Math.min(minX[p]??1e9,l.x); }
+  const atMargin = l => l.x==null || l.x - minX[l.page||0] < 4;
+  // pass 1: learn the cast = caps names that start many margin lines
+  const counts = {};
+  for (const l of lines){ if (!l.text || !atMargin(l)) continue;
+    const m = l.text.match(NAME_RE); if (!m) continue;
+    const n = m[1].replace(/[.\-]+$/,""); if (NOT_NAMES.test(n.split(" ")[0])) continue;
+    counts[n]=(counts[n]||0)+1; }
+  let names = Object.keys(counts).filter(n=>counts[n]>=2);
+  names = names.filter(n=>!names.some(o=>o!==n && n.startsWith(o+" ")));
+  const cast = new Set(names);
+  const speakerOf = t => { const m=t.match(NAME_RE); if(!m) return null;
+    // try longest prefix that is a cast name
+    const words=m[1].split(" ");
+    for (let k=words.length;k>0;k--){ const n=words.slice(0,k).join(" ").replace(/[.\-]+$/,""); if(cast.has(n)){
+      const rest=t.slice(words.slice(0,k).join(" ").length).replace(/^\s*[:.]?\s*/,"");
+      if (/^[a-z]/.test(rest)) return null; // "RUTH enters from…" is a stage direction, not dialogue
+      return {who:n, rest}; } }
+    return null; };
+
+  // pass 2: blocks
+  const blocks = []; let cur = null;
+  titleGuess = "";
+  for (const l of lines){
+    const t = l.text; if (!t || isJunk(t)) continue;
+    if (!titleGuess && t.length < 60) titleGuess = t;
+    if (/^(ACT|SCENE)\b/i.test(t) && t.length<60){ blocks.push({type:"head", text:t}); cur=null; continue; }
+    if (atMargin(l)){
+      const sp = speakerOf(t);
+      if (sp){ blocks.push(cur={type:"speech", who:sp.who, text:sp.rest}); continue; }
+      if ((t.startsWith("(") || t.startsWith("[")) && !(cur && cur.type==="speech")){ blocks.push(cur={type:"dir", text:t}); continue; }
+    }
+    if (cur && cur.type!=="head"){
+      cur.text = cur.text.endsWith("-") && !cur.text.endsWith("--") ? cur.text.slice(0,-1)+t : (cur.text?cur.text+" ":"")+t;
+      // a standalone direction ends when its parens close
+      if (cur.type==="dir" && /^[\(\[]/.test(cur.text) && bal(cur.text)<=0) cur=null;
+    } else blocks.push(cur={type:"dir", text:t});
+  }
+
+  // drop front matter (title page, copyright, acknowledgements, cast list):
+  // start at the ACT/SCENE heading closest before the first speech, else at the first speech
+  // a real line of dialogue has lowercase words or sentence punctuation (cast-list rows are just actor names)
+  const real = b => b && b.type==="speech" && /(\b[a-z]{2,}\b|[.?!—…]\s*$)/.test(b.text);
+  let first = blocks.findIndex((b,i)=> real(b) && blocks.slice(i+1,i+8).filter(real).length>=2);
+  if (first<0) first = blocks.findIndex(b=>b.type==="speech");
+  if (first>0){
+    let start = first;
+    for (let i=first-1;i>=0;i--) if (blocks[i].type==="head"){ start=i; break; }
+    // if the nearest heading is far back (e.g. a table of contents), only keep a short lead-in
+    if (first-start>6) start = Math.max(start, first-2);
+    blocks.splice(0,start);
+  }
+
+  // pass 3: split speeches around inline (directions)
+  const res=[];
+  for (const b of blocks){
+    if (b.type!=="speech"){ if(b.type==="dir") b.text=b.text.replace(/\s+/g," ").trim(); res.push(b); continue; }
+    const parts = b.text.replace(/\s+/g," ").split(/(\([^)]*\)?|\[[^\]]*\]?)/);
+    for (let p of parts){ p=p.trim(); if(!p) continue;
+      if (/^[\(\[]/.test(p)) res.push({type:"dir", text:p, who:b.who});
+      else if (/[A-Za-z0-9]/.test(p)) res.push({type:"line", who:b.who, text:p});
+    }
+  }
+  return res;
+}
+const bal = s => (s.match(/[\(\[]/g)||[]).length - (s.match(/[\)\]]/g)||[]).length;
+
+// ---------- money → Apple Cash ----------
+const NUM = {zero:0,a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const MULT = {hundred:100,thousand:1e3,million:1e6};
+const NUMWORD = "(?:\\d[\\d,]*(?:\\.\\d+)?|"+[...Object.keys(NUM),...Object.keys(MULT),"and"].join("|")+")";
+const MONEY_RE = new RegExp("\\b((?:"+NUMWORD+"[\\s-]+)+)(dollars?|bucks|cents?)\\b","gi");
+function wordsToNum(str){
+  const toks = str.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  while (toks.length && (toks[0]==="and")) toks.shift();
+  let total=0, cur=0, any=false;
+  for (let i=0;i<toks.length;i++){ const t=toks[i];
+    if ((t==="a"||t==="an") && !(toks[i+1] in MULT)) continue;
+    if (/^\d/.test(t)){ cur += parseFloat(t.replace(/,/g,"")); any=true; }
+    else if (t in NUM){ cur += NUM[t]; if(t!=="a"&&t!=="an") any=true; }
+    else if (t==="hundred"){ cur = (cur||1)*100; any=true; }
+    else if (t in MULT){ total += (cur||1)*MULT[t]; cur=0; any=true; }
+  }
+  return any ? total+cur : 0;
+}
+const TXN = /\b(here'?s|here is|here you|take (this|it|that)|give|gives|gave|gimme|lend|loan|borrow|pay|paying|owe|owes|need|want|spare|hand|send|let me have|can i have|got (any|some|no)|ain'?t got|don'?t have|put (it|this|that)|keep (it|this|the change)|buy yourself)\b/i;
+function findMoney(text){
+  const hits=[];
+  const sentences = text.replace(/’/g,"'").match(/[^.!?…]+[.!?…]*/g) || [text];
+  for (const sn of sentences) if (TXN.test(sn)) hits.push(...moneyIn(sn));
+  return hits;
+}
+function moneyIn(text){
+  const hits=[];
+  for (const m of text.matchAll(/\$\s?(\d[\d,]*(?:\.\d{1,2})?)/g)) hits.push(parseFloat(m[1].replace(/,/g,"")));
+  for (const m of text.matchAll(MONEY_RE)){ let v = wordsToNum(m[1]); if (/^cent/i.test(m[2])) v/=100; if (v>0) hits.push(v); }
+  return hits;
+}
+const fmtUSD = v => "$" + v.toLocaleString("en-US",{minimumFractionDigits: v%1?2:0, maximumFractionDigits:2});
+function payKind(text){
+  if (/\b(ain'?t got no|don'?t have|no money|can'?t|won'?t)\b/i.test(text.replace(/’/g,"'"))) return "declined";
+  if (/\b(give me|gimme|need|lend|can i have|let me have|ask(ed|ing)? (you|for)|want)\b/i.test(text)) return "request";
+  return "sent";
+}
+
+// ---------- render ----------
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const X = id => $(id).checked;
+function tapKindLine(t){
+  t=t.replace(/’/g,"'").trim(); if (t.split(/\s+/).length>4) return null;
+  if (/^(ha|heh|hee|ho)([\s-]*(ha|heh|hee|ho))*[!.…]*$/i.test(t)) return "haha";
+  if (/^(yes|yeah|yep|yup|uh-huh|right|that's right|amen|true|exactly|ok|okay|sure|mm-hmm)[!.…]*$/i.test(t)) return "like";
+  if (/^(no|nope|uh-uh)[!.…]*$/i.test(t)) return "dislike";
+  if (/^(what|huh|really|you what|say what|whaat|what now)[?!.…]*$/i.test(t)) return /!/.test(t)?"!!":"?";
+  return null;
+}
+function tapKindDir(t){
+  if (/laugh|chuckl|giggl|snicker|cackl|guffaw/i.test(t)) return "haha";
+  if (/\bnods?\b|nodding|\bagrees?\b/i.test(t)) return "like";
+  if (/shak(es|ing) (his|her|their) head/i.test(t)) return "dislike";
+  if (/disbelief|incredul|stunned|astonish|amazed|aghast|shocked|can.?t believe|gap(es|ing)|thunderstruck/i.test(t)) return "!!";
+  if (/puzzled|bewildered|confused|baffled/i.test(t)) return "?";
+  if (/\b(kiss(es)?|hugs?|embraces?)\b/i.test(t)) return "love";
+  return null;
+}
+const ENTER = "enters|comes in|comes out|re-?enters|bursts? in|appears|returns|comes back|arrives|walks in";
+const EXIT = "exits|goes out|leaves|goes off|goes into|disappears|storms out|departs|exit";
+function findDest(t){
+  const m = t.replace(/’/g,"'").match(/\b(?:I'm|I am|I|we're|we are|we|I'll be|I got to|I gotta|I have to)\b[^.?!;]{0,14}?\b(?:going|goin'?|go|headed|heading|off|get(?:ting)?)\s+(?:on\s+|back\s+|down\s+|over\s+|out\s+|up\s+)?(?:to|into)\s+([^.,!?;—…()]{3,34})/i);
+  if (!m) return null;
+  let d = m[1].trim();
+  // only real places: "the store", "my room", "Chicago", "work"… not "start timing those people"
+  const place = /^(the|my|your|his|her|our|their|that|this)\s+\S/i.test(d) || /^[A-Z][a-z]/.test(d) || /^(work|school|church|bed|town|class|college|jail|market|bank|home)\b/i.test(d);
+  if (!place) return null;
+  d = d.replace(/^(the|my|your|his|her|our|their|that|this)\s+/i,"").split(/\s+/).slice(0,3).join(" ");
+  if (/^(I|You|We|He|She|They|It)$/.test(d.split(" ")[0])) return null;
+  return d.replace(/(^|\s)(\w)/g,(x,a,c)=>a+c.toUpperCase());
+}
+function expand(){
+  const split = X("split"), dirs = X("dirs"), out=[];
+  const castRe = chars.length ? new RegExp("\\b("+chars.map(reEsc).join("|")+")\\b") : null;
+  const castByFirst = {}; chars.forEach(c=>castByFirst[pretty(c).split(" ")[0]] = c);
+  const nameIn = t => { const m = castRe && t.match(castRe); return m ? m[1] : null; };
+  const lastIdx = notWho => { for (let k=out.length-1;k>=0;k--){ const o=out[k]; if (o.type==="line" && !o.pay && !o.ft && !o.loc && o.who!==notWho) return k; } return -1; };
+  const nextSpeaker = i => { for (let k=i+1;k<entries.length;k++) if (entries[k].type==="line") return entries[k].who; return null; };
+  let lastSpeaker=null, singNext=null, callNext=false;
+  entries.forEach((e,i)=>{
+    if (e.type==="dir"){
+      const t=e.text;
+      const pron = /^\(?\s*(he|she|they)\b/i.test(t);
+      const subj = nameIn(t) || e.who || lastSpeaker;
+      if (X("xJoin")){
+        for (const c of chars){
+          const inRe = new RegExp("(\\b"+reEsc(c)+"\\b[^.;)]{0,50}?\\b("+ENTER+")\\b)|\\b(Enter|Re-enter)\\s+"+reEsc(c)+"\\b");
+          const outRe = new RegExp("(\\b"+reEsc(c)+"\\b[^.;)]{0,50}?\\b("+EXIT+")\\b)|\\bExit\\s+"+reEsc(c)+"\\b");
+          if (inRe.test(t)) out.push({type:"sys", text: lastSpeaker && lastSpeaker!==c ? `${pretty(lastSpeaker)} added ${pretty(c)} to the conversation.` : `${pretty(c)} joined the conversation.`});
+          else if (outRe.test(t)) out.push({type:"sys", text:`${pretty(c)} left the conversation.`});
+        }
+        if (pron && lastSpeaker && new RegExp("^\\(?\\s*(he|she|they)\\s+("+EXIT+")\\b","i").test(t)) out.push({type:"sys", text:`${pretty(lastSpeaker)} left the conversation.`});
+      }
+      if (X("xTap") && subj){ const k=tapKindDir(t); if (k){ const j=lastIdx(subj); if (j>=0) out.push({type:"tap", target:j, kind:k, who:subj}); } }
+      if (X("xRead") && subj && /ignor|no answer|doesn.t answer|does not answer|pays no attention|not answering|without (looking|answering)|(turns|looks) away/i.test(t)){ const j=lastIdx(subj); if (j>=0) out.push({type:"read", target:j, who:subj}); }
+      if (X("xVoice") && /\b(sings?|singing|sung|hums?|humming|song|chants?)\b/i.test(t)) singNext = subj || "*";
+      if (X("xFt") && /\b(calls?( out)?( to)?|calling|shouts? (for|to)|yells? (for|to)|hollers?)\b/i.test(t)) callNext = true;
+      if (dirs) out.push(e);
+      return;
+    }
+    if (e.type!=="line"){ out.push(e); return; }
+    if (X("xTap")){ const k=tapKindLine(e.text); if (k){ const j=lastIdx(e.who); if (j>=0){ out.push({type:"tap", target:j, kind:k, who:e.who}); lastSpeaker=e.who; return; } } }
+    const words = e.text.split(/\s+/).length;
+    if (X("xVoice") && ((singNext && (singNext==="*"||singNext===e.who)) || words>=110)){
+      out.push({...e, voice:{song:!!singNext, secs:Math.max(3, Math.round(words/(singNext?1.6:2.6)))}}); singNext=null;
+    } else if (split){
+      const parts = e.text.match(/[^.!?…]+[.!?…]+["')\]]*|\S[^.!?…]*$/g) || [e.text];
+      parts.map(s=>s.trim()).filter(Boolean).forEach(s=>out.push({...e, text:s}));
+    } else out.push(e);
+    if (singNext && singNext!=="*" && singNext!==e.who) singNext=null;
+    if (X("cash")){ const kind = payKind(e.text); for (const amt of findMoney(e.text)) out.push({type:"line", who:e.who, pay:{amt, kind}}); }
+    if (X("xLoc")){ const d=findDest(e.text); if (d) out.push({type:"line", who:e.who, loc:d}); }
+    if (X("xFt")){
+      const ns = nextSpeaker(i); let target=null;
+      for (const m of e.text.matchAll(/\b([A-Z][a-z]+)(?:\s+[A-Z][a-z]+)?\s*[!]/g)){ const c=castByFirst[m[1]]; if (c && c!==e.who){ target=c; break; } }
+      if (target && words<=14 && ns!==target) out.push({type:"line", who:e.who, ft:pretty(target)});
+      else if (callNext && ns && ns!==e.who && words<=8) {}
+      callNext=false;
+    }
+    lastSpeaker=e.who;
+  });
+  return out;
+}
+
+function header(){
+  const top = chars.slice(0,3);
+  $("avstack").innerHTML = top.map(c=>`<div class="av" >${initials(pretty(c))}</div>`).join("");
+  const g = $("gname").value.trim();
+  $("title").textContent = g || (chars.length===1 ? pretty(chars[0]) : `${chars.length} People`);
+}
+
+function makeNode(list, i, me){
+  const e = list[i];
+  if (e.type==="head"){ const d=document.createElement("div"); d.className="ts head"; d.innerHTML=`<b>${esc(e.text)}</b>`; return d; }
+  if (e.type==="dir"){ const d=document.createElement("div"); d.className="note"; d.textContent=e.text.replace(/^[\(\[]|[\)\]]$/g,""); return d; }
+  if (e.type==="sys"){ const d=document.createElement("div"); d.className="sys"; d.textContent=e.text; return d; }
+  if (e.type==="tap"||e.type==="read") return null;
+  const prev = list[i-1], next = list[i+1];
+  const firstOfRun = !(prev && prev.type==="line" && prev.who===e.who);
+  const lastOfRun  = !(next && next.type==="line" && next.who===e.who);
+  const mine = me && e.who===me;
+  const wrap = document.createElement("div");
+  wrap.className = `msg ${mine?"me":"them"}${lastOfRun?" last":""}`; wrap.dataset.i = i;
+  wrap.innerHTML = `<div class="av" >${initials(pretty(e.who))}</div>
+    <div class="col">${(!mine && firstOfRun)?`<div class="sender">${esc(pretty(e.who))}</div>`:""}${e.pay ? payHTML(e.pay, e.who) : e.voice ? voiceHTML(e) : e.loc ? locHTML(e) : e.ft ? ftHTML(e) : `<div class="bubble">${esc(e.text)}</div>`}</div>`;
+  return wrap;
+}
+function seed(str){ let h=2166136261; for (const c of str) h=Math.imul(h^c.charCodeAt(0),16777619); return () => ((h=Math.imul(h^(h>>>15),2246822507), h=Math.imul(h^(h>>>13),3266489909), (h^=h>>>16)>>>0)/4294967296); }
+function voiceHTML(e){
+  const r=seed(e.text), n=26, bars=Array.from({length:n},(_,k)=>`<i style="height:${Math.round(4+r()*(e.voice.song?18:14)*(0.5+0.5*Math.sin(k/2.3)**2))}px"></i>`).join("");
+  const m=Math.floor(e.voice.secs/60), sec=String(e.voice.secs%60).padStart(2,"0");
+  return `<div class="bubble voice"><div class="vrow"><span class="vplay"><svg width="12" height="14" viewBox="0 0 12 14"><path d="M1 1l10 6-10 6z"/></svg></span><span class="wave">${bars}</span><span class="vdur">${m}:${sec}</span></div><div class="vtx">${e.voice.song?"♪ ":""}${esc(e.text)}</div></div>`;
+}
+function locHTML(e){
+  const r=seed(e.loc); let roads="";
+  for (let k=0;k<5;k++){ const y=Math.round(r()*130), x=Math.round(r()*248); roads+=`<path d="M0 ${y} Q124 ${Math.round(r()*130)} 248 ${Math.round(r()*130)}"/><path d="M${x} 0 L${Math.round(r()*248)} 130"/>`; }
+  return `<div class="bubble card"><div class="map"><svg viewBox="0 0 248 130" preserveAspectRatio="none"><rect class="park" x="${Math.round(r()*150)}" y="${Math.round(r()*70)}" width="70" height="44" rx="8"/><g class="roads">${roads}</g><path class="water" d="M0 ${110+Math.round(r()*10)} Q90 95 248 ${115+Math.round(r()*10)} L248 130 L0 130z"/></svg><span class="pin"><span class="pulse"></span><span class="av">${initials(pretty(e.who))}</span></span></div><div class="cfoot"><b>${esc(e.loc)}</b><span>Shared location · Live</span></div></div>`;
+}
+function ftHTML(e){
+  return `<div class="bubble card ftc"><span class="fti"><svg width="22" height="15" viewBox="0 0 22 15"><rect x="0" y="0" width="14" height="15" rx="3.5"/><path d="M15.5 5.5l6-3.8v11.6l-6-3.8z"/></svg></span><span><b>FaceTime Video</b><span>No Answer · ${esc(e.ft)}</span></span></div>`;
+}
+const TAP = {haha:'<span class="hh">HA<br>HA</span>', like:"👍", dislike:"👎", "!!":'<span class="ex">!!</span>', "?":'<span class="ex">?</span>', love:'<span class="ht">♥</span>'};
+function applySpecial(e, me, animate){
+  const target = $("chat").querySelector(`.msg[data-i="${e.target}"]`); if (!target) return;
+  if (e.type==="tap"){
+    const col = target.querySelector(".col"); col.classList.add("hasTap");
+    let box = col.querySelector(".taps"); if (!box){ box=document.createElement("div"); box.className="taps"; col.appendChild(box); }
+    if (box.children.length>=3) return;
+    const b=document.createElement("span"); b.className="tap"+(me&&e.who===me?" mine":"")+(animate?" pop":""); b.title=pretty(e.who); b.innerHTML=TAP[e.kind]; box.prepend(b);
+  } else {
+    const d=document.createElement("div"); d.className="readr "+(target.classList.contains("me")?"r":"l")+(animate?" pop":"");
+    d.innerHTML=`<b>Read</b> by ${esc(pretty(e.who))}`;
+    let after=target; while (after.nextElementSibling && after.nextElementSibling.classList.contains("readr")) after=after.nextElementSibling;
+    after.after(d);
+  }
+}
+const APPLE = /Mac|iPhone|iPad|iPod/.test(navigator.platform||navigator.userAgent);
+function payHTML(p, who){ p={...p, who};
+  const amt = fmtUSD(p.amt);
+  const foot = p.kind==="request" ? `<span><b>Payment Request</b>Apple Cash</span><span class="pc-pay">Pay</span>`
+             : p.kind==="declined" ? `<span><b>Payment</b><span class="pc-no">Declined</span></span>`
+             : `<span><b>Payment</b>Completed</span>`;
+  return `<div class="bubble pay"><div class="paycard"><div class="pc-logo">${APPLE?"\uF8FF ":""}Cash</div><div class="pc-amt${amt.length>8?" long":""}">${amt}</div><div class="pc-back"><b>${amt} · Apple Cash</b><span>${p.kind==="request"?"Requested by":"Sent by"} ${esc(pretty(p.who||""))}</span><span>Today ${$("clock").textContent}</span><span>${p.kind==="declined"?"Status: Declined — insufficient funds":p.kind==="request"?"Status: Awaiting payment":"Status: Completed"}</span><span style="opacity:.6">Tap to flip back</span></div></div><div class="pc-foot">${foot}</div></div>`;
+}
+const esc = s => s.replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function stop(){ clearTimeout(timer); timer=null; if (typeof stopVoice==="function") stopVoice(); }
+
+function renderAll(){
+  stop(); if (!entries.length) return;
+  header();
+  const list = expand(), me = $("me").value, chat = $("chat");
+  chat.innerHTML = `<div class="ts"><b>iMessage</b><br>Today ${$("clock").textContent}</div>`;
+  list.forEach((e,i)=>{ const n=makeNode(list,i,me); if (n) chat.appendChild(n); else applySpecial(e,me,false); });
+  addDelivered(list, me);
+  chat.scrollTop = 0;
+}
+function addDelivered(list, me){
+  if (!me) return;
+  let lastMine = -1; list.forEach((e,i)=>{ if(e.type==="line"&&e.who===me) lastMine=i; });
+  if (lastMine === list.length-1){ const d=document.createElement("div"); d.className="delivered"; d.textContent="Delivered"; $("chat").appendChild(d); }
+}
+
+function play(){
+  stop(); if (!entries.length) return;
+  header();
+  const list = expand(), me = $("me").value, chat = $("chat");
+  chat.innerHTML = `<div class="ts"><b>iMessage</b><br>Today ${$("clock").textContent}</div>`;
+  let i = 0;
+  const step = () => {
+    if (i >= list.length){ addDelivered(list, me); chat.scrollTop=chat.scrollHeight; return; }
+    const e = list[i];
+    if (e.type==="tap"||e.type==="read"){ timer=setTimeout(()=>{ applySpecial(e,me,true); i++; step(); }, 650); return; }
+    const showTyping = e.type==="line" && e.who!==me;
+    let typ = null;
+    if (showTyping){
+      typ = document.createElement("div"); typ.className="msg them last";
+      typ.innerHTML = `<div class="av" >${initials(pretty(e.who))}</div><div class="col"><div class="bubble typing"><i></i><i></i><i></i></div></div>`;
+      chat.appendChild(typ); chat.scrollTop = chat.scrollHeight;
+    }
+    const wait = (e.pay||e.loc||e.ft) ? 900 : e.voice ? 1600 : e.type==="line" ? Math.min(2200, 500 + e.text.length*25) : 700;
+    timer = setTimeout(()=>{
+      if (typ) typ.remove();
+      // un-tail the previous bubble if same sender continues
+      const prevEl = chat.querySelector(`.msg[data-i="${i-1}"]`);
+      if (prevEl && list[i-1] && list[i-1].type==="line" && e.type==="line" && list[i-1].who===e.who) prevEl.classList.remove("last");
+      const node = makeNode(list.slice(0,i+1).concat([{type:"end"}]), i, me);
+      node.classList.add("pop"); chat.appendChild(node); chat.scrollTop = chat.scrollHeight;
+      i++; timer = setTimeout(step, 250);
+    }, wait);
+  };
+  step();
+}
+
+const STORE="script2imsg.lines";
+function load(lines, remember=true){
+  if (remember){ try{ localStorage.setItem(STORE, JSON.stringify(lines)); }catch(e){} }
+  entries = parse(lines);
+  const counts = {};
+  entries.forEach(e=>{ if(e.type==="line") counts[e.who]=(counts[e.who]||0)+1; });
+  // drop false "characters" that speak only once and look like headings
+  chars = Object.keys(counts).sort((a,b)=>counts[b]-counts[a]);
+  $("me").innerHTML = `<option value="">— nobody —</option>` + chars.map(c=>`<option value="${esc(c)}">${esc(pretty(c))} (${counts[c]})</option>`).join("");
+  const n = entries.filter(e=>e.type==="line").length;
+  $("status").textContent = n ? `Found ${n} lines from ${chars.length} characters.` : "Couldn't find dialogue. Try pasting the text in NAME: line format.";
+  renderAll();
+}
+
+async function handleFile(f){
+  if (!f) return;
+  $("status").textContent = "Loading…";
+  try{
+    if (f.name.toLowerCase().endsWith(".txt")) load((await f.text()).split(/\r?\n/).map(t=>({text:t.trim()})));
+    else load(await pdfToLines(await f.arrayBuffer()));
+  }catch(err){ $("status").textContent = "Couldn't read that PDF: "+err.message; }
+}
+
+const drop = $("drop");
+drop.onclick = () => $("file").click();
+$("file").onchange = e => handleFile(e.target.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); handleFile(e.dataTransfer.files[0]); };
+$("usePaste").onclick = () => load($("paste").value.split(/\r?\n/).map(t=>({text:t.trim()})));
+["xTap","xJoin","xRead","xVoice","xLoc","xFt"].forEach(id=>$(id).onchange=renderAll);
+$("cash").onchange = $("me").onchange = $("dirs").onchange = $("split").onchange = renderAll;
+$("gname").oninput = header;
+$("all").onclick = renderAll;
+// ---------- interactions ----------
+const chatEl = $("chat"), picker = $("picker"), screenEl = document.querySelector(".screen");
+picker.innerHTML = ["love","like","dislike","haha","!!","?"].map(k=>`<span data-k="${k}">${TAP[k]}</span>`).join("");
+let pressT=null, pressTarget=null, dimEl=null;
+function closePicker(){ picker.classList.remove("on"); dimEl&&dimEl.remove(); dimEl=null; document.querySelectorAll(".msg.lifted").forEach(m=>m.classList.remove("lifted")); }
+function openPicker(msg){
+  pressTarget = msg; msg.classList.add("lifted");
+  dimEl = document.createElement("div"); dimEl.className="dim"; dimEl.onclick=closePicker; screenEl.appendChild(dimEl);
+  const sr=screenEl.getBoundingClientRect(), br=msg.querySelector(".bubble").getBoundingClientRect();
+  picker.classList.add("on");
+  const pw=picker.offsetWidth, ph=picker.offsetHeight;
+  let x = msg.classList.contains("me") ? br.right-sr.left-pw : br.left-sr.left;
+  x = Math.max(8, Math.min(x, sr.width-pw-8));
+  let y = br.top-sr.top-ph-10; if (y<90) y = br.bottom-sr.top+10;
+  picker.style.left=x+"px"; picker.style.top=y+"px";
+}
+picker.onclick = ev => { const sp=ev.target.closest("span[data-k]"); if(!sp||!pressTarget) return;
+  const me = $("me").value||"__you__";
+  const col=pressTarget.querySelector(".col"); col.classList.add("hasTap");
+  let box=col.querySelector(".taps"); if(!box){ box=document.createElement("div"); box.className="taps"; col.appendChild(box); }
+  const old=box.querySelector(".tap.mine"); if (old){ const same=old.dataset.k===sp.dataset.k; old.remove(); if(same){ closePicker(); return; } }
+  const b=document.createElement("span"); b.className="tap mine pop"; b.dataset.k=sp.dataset.k; b.innerHTML=TAP[sp.dataset.k]; box.prepend(b);
+  closePicker(); };
+chatEl.addEventListener("pointerdown", ev => {
+  const msg = ev.target.closest(".msg"); if (!msg || ev.target.closest(".vplay,.paycard,.map")) return;
+  clearTimeout(pressT); pressT = setTimeout(()=>openPicker(msg), 450);
+});
+["pointerup","pointercancel","pointerleave"].forEach(t=>chatEl.addEventListener(t,()=>clearTimeout(pressT)));
+chatEl.addEventListener("scroll",()=>clearTimeout(pressT),{passive:true});
+chatEl.addEventListener("contextmenu", ev => { const msg=ev.target.closest(".msg"); if(msg){ ev.preventDefault(); openPicker(msg); } });
+chatEl.addEventListener("dblclick", ev => { const msg=ev.target.closest(".msg"); if(msg) openPicker(msg); });
+
+// voice notes: play with speech synthesis, waveform fills
+let speaking=null;
+function stopVoice(){ if(speaking){ try{speechSynthesis.cancel();}catch(e){} speaking.el.classList.remove("playing"); clearInterval(speaking.iv); speaking.el.querySelectorAll(".wave i").forEach(i=>i.classList.remove("on")); speaking=null; } }
+chatEl.addEventListener("click", ev => {
+  const vp = ev.target.closest(".vplay");
+  if (vp){ const b=vp.closest(".bubble"); const was = speaking && speaking.el===b; stopVoice(); if (was) return;
+    const text = b.querySelector(".vtx").textContent.replace(/^♪\s*/,""), bars=[...b.querySelectorAll(".wave i")];
+    const dur = Math.max(2, text.split(/\s+/).length/2.6)*1000, t0=Date.now();
+    b.classList.add("playing");
+    const iv = setInterval(()=>{ const f=Math.min(1,(Date.now()-t0)/dur); bars.forEach((x,k)=>x.classList.toggle("on",k/bars.length<f)); if(f>=1 && !speechSynthesis.speaking) stopVoice(); }, 80);
+    speaking={el:b, iv};
+    try{ const u=new SpeechSynthesisUtterance(text); u.rate=1; u.onend=()=>{ if(speaking&&speaking.el===b) stopVoice(); }; speechSynthesis.speak(u); }catch(e){}
+    return; }
+  const pc = ev.target.closest(".paycard"); if (pc){ pc.classList.remove("flipping"); void pc.offsetWidth; pc.classList.add("flipping"); pc.classList.toggle("flipped"); return; }
+  const mp = ev.target.closest(".map"); if (mp){ mp.classList.toggle("zoom"); return; }
+});
+
+// group details sheet: cast + scenes
+$("hcenter").onclick = () => {
+  const counts={}; entries.forEach(e=>{ if(e.type==="line") counts[e.who]=(counts[e.who]||0)+1; });
+  const heads = entries.filter(e=>e.type==="head").map(e=>e.text);
+  $("dbody").innerHTML = `<div class="dsec">${chars.length} People</div><div class="dlist">${chars.map(c=>`<div class="ditem" data-c="${esc(c)}"><span class="av">${initials(pretty(c))}</span>${esc(pretty(c))}<small>${counts[c]} messages</small></div>`).join("")||'<div class="ditem">No one yet</div>'}</div>
+    <div class="dsec">Acts &amp; Scenes</div><div class="dlist">${heads.map((h,k)=>`<div class="ditem" data-h="${k}">${esc(h)}<small>›</small></div>`).join("")||'<div class="ditem">No scene headings found</div>'}</div>`;
+  $("details").classList.add("on");
+};
+$("dclose").onclick = () => $("details").classList.remove("on");
+$("dbody").onclick = ev => {
+  const h = ev.target.closest("[data-h]"), c = ev.target.closest("[data-c]");
+  if (h){ if (timer) renderAll(); $("details").classList.remove("on");
+    const el = chatEl.querySelectorAll(".ts.head")[+h.dataset.h]; if (el) setTimeout(()=>el.scrollIntoView({behavior:"smooth",block:"start"}),300); }
+  if (c){ $("me").value = c.dataset.c; renderAll(); $("details").classList.remove("on"); }
+};
+
+// sending as yourself → Not Delivered
+$("msg").oninput = () => $("form").classList.toggle("has", !!$("msg").value.trim());
+$("form").onsubmit = ev => { ev.preventDefault();
+  const v=$("msg").value.trim(); if(!v) return;
+  if (chatEl.querySelector(".empty")) chatEl.innerHTML="";
+  chatEl.querySelectorAll(".delivered").forEach(d=>d.remove());
+  const m=document.createElement("div"); m.className="msg me last fail pop";
+  m.innerHTML=`<div class="col"><div class="bubble"></div></div><span class="failicon">!</span>`; m.querySelector(".bubble").textContent=v;
+  const nd=document.createElement("div"); nd.className="notdel"; nd.textContent="Not Delivered";
+  chatEl.append(m, nd); $("msg").value=""; $("form").classList.remove("has"); chatEl.scrollTop=chatEl.scrollHeight;
+};
+const closeSheet = () => document.body.classList.remove("sheet");
+$("play").onclick = () => { closeSheet(); play(); };
+$("all").addEventListener("click", closeSheet);
+$("back").onclick = () => document.body.classList.add("sheet");
+$("done").onclick = closeSheet;
+if (matchMedia("(max-width:600px)").matches) document.body.classList.add("sheet");
+try{ const saved = JSON.parse(localStorage.getItem(STORE)||"null"); if (saved && saved.length){ load(saved,false); $("status").textContent += " (restored last script)"; } }catch(e){}
+const d = new Date(); $("clock").textContent = d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}).replace(/\s?[AP]M/i,"");
+</script>
+</body>
+</html>
